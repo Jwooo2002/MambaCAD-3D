@@ -1,12 +1,13 @@
 /******************************************************************************
  * Copyright (c) 2023, Tri Dao.
  ******************************************************************************/
+// Comments edited for MambaCAD-3D.
 
 #pragma once
 
 #include <c10/util/BFloat16.h>
 #include <c10/util/Half.h>
-#include <c10/cuda/CUDAException.h>  // For C10_CUDA_CHECK and C10_CUDA_KERNEL_LAUNCH_CHECK
+#include <c10/cuda/CUDAException.h>
 
 #include <cub/block/block_load.cuh>
 #include <cub/block/block_store.cuh>
@@ -50,8 +51,6 @@ struct Selective_Scan_fwd_kernel_traits {
     using BlockStoreOutputT = cub::BlockStore<output_t, kNThreads, kNItems, cub::BLOCK_STORE_WARP_TRANSPOSE>;
     using BlockStoreOutputVecT = cub::BlockStore<vec_t, kNThreads, kNLoadsOutput,
         !kDirectIOOutput ? cub::BLOCK_STORE_WARP_TRANSPOSE  : cub::BLOCK_STORE_DIRECT>;
-    // using BlockScanT = cub::BlockScan<scan_t, kNThreads, cub::BLOCK_SCAN_RAKING_MEMOIZE>;
-    // using BlockScanT = cub::BlockScan<scan_t, kNThreads, cub::BLOCK_SCAN_RAKING>;
     using BlockScanT = cub::BlockScan<scan_t, kNThreads, cub::BLOCK_SCAN_WARP_SCANS>;
     static constexpr int kSmemIOSize = std::max({sizeof(typename BlockLoadT::TempStorage),
                                                  sizeof(typename BlockLoadVecT::TempStorage),
@@ -75,7 +74,6 @@ void selective_scan_fwd_kernel(SSMParamsBase params) {
     using output_t = typename Ktraits::output_t;
     using scan_t = typename Ktraits::scan_t;
 
-    // Shared memory.
     extern __shared__ char smem_[];
     auto& smem_load = reinterpret_cast<typename Ktraits::BlockLoadT::TempStorage&>(smem_);
     auto& smem_load_weight = reinterpret_cast<typename Ktraits::BlockLoadWeightT::TempStorage&>(smem_);
@@ -98,7 +96,7 @@ void selective_scan_fwd_kernel(SSMParamsBase params) {
     input_t *Cvar = reinterpret_cast<input_t *>(params.C_ptr) + batch_id * params.C_batch_stride + group_id * params.C_group_stride;
     scan_t *x = reinterpret_cast<scan_t *>(params.x_ptr) + (batch_id * params.dim + dim_id) * params.n_chunks * params.dstate;
 
-    float D_val = 0; // attention!
+    float D_val = 0;
     if (params.D_ptr != nullptr) {
         D_val = reinterpret_cast<float *>(params.D_ptr)[dim_id];
     }
@@ -144,23 +142,20 @@ void selective_scan_fwd_kernel(SSMParamsBase params) {
             #pragma unroll
             for (int i = 0; i < kNItems; ++i) {
                 thread_data[i] = make_float2(exp2f(delta_vals[i] * A_val), B_vals[i] * delta_u_vals[i]);
-                if constexpr (!Ktraits::kIsEvenLen) {  // So that the last state is correct
+                if constexpr (!Ktraits::kIsEvenLen) {  // Pad with the scan identity to preserve the final state.
                     if (threadIdx.x * kNItems + i >= params.seqlen - chunk * kChunkSize) {
                         thread_data[i] = make_float2(1.f, 0.f);
                     }
                 }
             }
-            // Initialize running total
             scan_t running_prefix;
-            // If we use WARP_SCAN then all lane 0 of all warps (not just thread 0) needs to read
+            // CUB's warp scan needs the prefix in lane 0 of each warp.
             running_prefix = chunk > 0 && threadIdx.x % 32 == 0 ? smem_running_prefix[state_idx] : make_float2(1.f, 0.f);
-            // running_prefix = chunk > 0 && threadIdx.x == 0 ? smem_running_prefix[state_idx] : make_float2(1.f, 0.f);
             SSMScanPrefixCallbackOp<weight_t> prefix_op(running_prefix);
             Ktraits::BlockScanT(smem_scan).InclusiveScan(
                 thread_data, thread_data, SSMScanOp<weight_t>(), prefix_op
             );
-            // There's a syncthreads in the scan op, so we don't need to sync here.
-            // Unless there's only 1 warp, but then it's the same thread (0) reading and writing.
+            // The scan synchronizes multiple warps. In a single warp, thread 0 both reads and writes the prefix.
             if (threadIdx.x == 0) {
                 smem_running_prefix[state_idx] = prefix_op.running_prefix;
                 x[chunk * params.dstate + state_idx] = prefix_op.running_prefix;
@@ -185,7 +180,6 @@ void selective_scan_fwd_launch(SSMParamsBase &params, cudaStream_t stream) {
     BOOL_SWITCH(params.seqlen % (kNThreads * kNItems) == 0, kIsEvenLen, [&] {
         using Ktraits = Selective_Scan_fwd_kernel_traits<kNThreads, kNItems, kIsEvenLen, input_t, weight_t, output_t>;
         constexpr int kSmemSize = Ktraits::kSmemSize + Ktraits::MaxDState * sizeof(typename Ktraits::scan_t);
-        // printf("smem_size = %d\n", kSmemSize);
         dim3 grid(params.batch, params.dim);
         auto kernel = &selective_scan_fwd_kernel<Ktraits>;
         if (kSmemSize >= 48 * 1024) {

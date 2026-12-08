@@ -7,8 +7,8 @@
 
 #include <c10/util/BFloat16.h>
 #include <c10/util/Half.h>
-#include <c10/cuda/CUDAException.h>  // For C10_CUDA_CHECK and C10_CUDA_KERNEL_LAUNCH_CHECK
-#include <ATen/cuda/Atomic.cuh>  // For atomicAdd on complex
+#include <c10/cuda/CUDAException.h>
+#include <ATen/cuda/Atomic.cuh>
 
 #include <cub/block/block_load.cuh>
 #include <cub/block/block_store.cuh>
@@ -37,8 +37,6 @@ struct Selective_Scan_bwd_kernel_traits {
     static constexpr int kNLoads = kNItems / kNElts;
     static constexpr bool kIsEvenLen = kIsEvenLen_;
     static constexpr bool kDeltaSoftplus = kDeltaSoftplus_;
-    // Setting MinBlocksPerMP to be 3 (instead of 2) for 128 threads with float improves occupancy.
-    // For complex this would lead to massive register spilling, so we keep it at 2.
     static constexpr int kMinBlocks = kNThreads == 128 && 3;
     static constexpr int kNLoadsOutput = sizeof(output_t) * kNLoads / kNBytes;
     using vec_t = typename BytesToType<kNBytes * kNElts>::Type;
@@ -51,9 +49,7 @@ struct Selective_Scan_bwd_kernel_traits {
     using BlockLoadOutputVecT = cub::BlockLoad<vec_t, kNThreads, kNLoadsOutput, cub::BLOCK_LOAD_WARP_TRANSPOSE>;
     using BlockStoreT = cub::BlockStore<input_t, kNThreads, kNItems, cub::BLOCK_STORE_WARP_TRANSPOSE>;
     using BlockStoreVecT = cub::BlockStore<vec_t, kNThreads, kNLoads, cub::BLOCK_STORE_WARP_TRANSPOSE>;
-    // using BlockScanT = cub::BlockScan<scan_t, kNThreads, cub::BLOCK_SCAN_RAKING_MEMOIZE>;
     using BlockScanT = cub::BlockScan<scan_t, kNThreads, cub::BLOCK_SCAN_RAKING>;
-    // using BlockScanT = cub::BlockScan<scan_t, kNThreads, cub::BLOCK_SCAN_WARP_SCANS>;
     using BlockReverseScanT = BlockReverseScan<scan_t, kNThreads>;
     using BlockReduceT = cub::BlockReduce<scan_t, kNThreads>;
     using BlockReduceFloatT = cub::BlockReduce<float, kNThreads>;
@@ -82,7 +78,6 @@ void selective_scan_bwd_kernel(SSMParamsBwd params) {
     using output_t = typename Ktraits::output_t;
     using scan_t = typename Ktraits::scan_t;
 
-    // Shared memory.
     extern __shared__ char smem_[];
     auto& smem_load = reinterpret_cast<typename Ktraits::BlockLoadT::TempStorage&>(smem_);
     auto& smem_load1 = reinterpret_cast<typename Ktraits::BlockLoadOutputT::TempStorage&>(smem_);
@@ -198,7 +193,6 @@ void selective_scan_bwd_kernel(SSMParamsBwd params) {
             thread_reverse_data[kNItems - 1].x = threadIdx.x == kNThreads - 1
                 ? (chunk == params.n_chunks - 1 ? 1.f : smem_delta_a[state_idx + ((chunk + 1) % 2) * Ktraits::MaxDState])
                     : smem_delta_a[threadIdx.x + 1 + 2 * Ktraits::MaxDState];
-            // Initialize running total
             scan_t running_prefix = chunk > 0 && threadIdx.x % 32 == 0 ? x[(chunk - 1) * params.dstate + state_idx] : make_float2(1.f, 0.f);
             SSMScanPrefixCallbackOp<weight_t> prefix_op(running_prefix);
             Ktraits::BlockScanT(smem_scan).InclusiveScan(
@@ -296,7 +290,6 @@ void selective_scan_bwd_launch(SSMParamsBwd &params, cudaStream_t stream) {
         BOOL_SWITCH(params.delta_softplus, kDeltaSoftplus, [&] {
             using Ktraits = Selective_Scan_bwd_kernel_traits<kNThreads, kNItems, kIsEvenLen, kDeltaSoftplus, input_t, weight_t, output_t>;
             constexpr int kSmemSize = Ktraits::kSmemSize + Ktraits::MaxDState * sizeof(typename Ktraits::scan_t) + (kNThreads + 4 * Ktraits::MaxDState) * sizeof(typename Ktraits::weight_t);
-            // printf("smem_size = %d\n", kSmemSize);
             dim3 grid(params.batch, params.dim);
             auto kernel = &selective_scan_bwd_kernel<Ktraits>;
             if (kSmemSize >= 48 * 1024) {

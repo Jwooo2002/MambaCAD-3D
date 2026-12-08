@@ -1,12 +1,13 @@
 /******************************************************************************
  * Copyright (c) 2023, Tri Dao.
  ******************************************************************************/
+// Comments edited for MambaCAD-3D.
 
 #pragma once
 
 #include <cuda_bf16.h>
 #include <cuda_fp16.h>
-#include <c10/util/complex.h>  // For scalar_value_type
+#include <c10/util/complex.h>
 
 #define MAX_DSTATE 256
 
@@ -21,8 +22,6 @@ inline __device__ float3 operator+(const float3 &a, const float3 &b) {
 inline __device__ float4 operator+(const float4 & a, const float4 & b){
     return {a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w};
 }
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
 
 template<int BYTES> struct BytesToType {};
 
@@ -50,8 +49,6 @@ template<> struct BytesToType<1> {
     using Type = uint8_t;
     static_assert(sizeof(Type) == 1);
 };
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
 
 template<typename scalar_t, int N>
 struct Converter{
@@ -85,7 +82,6 @@ struct Converter<at::BFloat16, N>{
 };
 #endif
 
-////////////////////////////////////////////////////////////////////////////////////////////////////
 template<typename scalar_t> struct SSMScanOp;
 
 template<>
@@ -95,23 +91,17 @@ struct SSMScanOp<float> {
     }
 };
 
-// A stateful callback functor that maintains a running prefix to be applied
-// during consecutive scan operations.
 template <typename scalar_t> struct SSMScanPrefixCallbackOp {
     using scan_t = std::conditional_t<std::is_same_v<scalar_t, float>, float2, float4>;
     scan_t running_prefix;
-    // Constructor
     __device__ SSMScanPrefixCallbackOp(scan_t running_prefix_) : running_prefix(running_prefix_) {}
-    // Callback operator to be entered by the first warp of threads in the block.
-    // Thread-0 is responsible for returning a value for seeding the block-wide scan.
+    // The first warp invokes the callback. Thread 0 supplies the block-wide seed.
     __device__ scan_t operator()(scan_t block_aggregate) {
         scan_t old_prefix = running_prefix;
         running_prefix = SSMScanOp<scalar_t>()(running_prefix, block_aggregate);
         return old_prefix;
     }
 };
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
 
 template<typename Ktraits>
 inline __device__ void load_input(typename Ktraits::input_t *u,
@@ -147,8 +137,6 @@ inline __device__ void load_weight(typename Ktraits::input_t *Bvar,
     } else {
         Ktraits::BlockLoadWeightT(smem_load_weight).Load(Bvar, B_vals_load, seqlen, 0.f);
     }
-    // #pragma unroll
-    // for (int i = 0; i < kNItems; ++i) { B_vals[i] = B_vals_load[i]; }
     Converter<typename Ktraits::input_t, kNItems>::to_float(B_vals_load, B_vals);
 }
 

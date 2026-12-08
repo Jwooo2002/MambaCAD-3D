@@ -5,8 +5,6 @@
 
 #pragma once
 
-////////////////////////////////////////////////////////////////////////////////////////////////////
-
 struct SSMScanParamsBase {
     using index_t = uint32_t;
 
@@ -15,14 +13,11 @@ struct SSMScanParamsBase {
     index_t b_batch_stride;
     index_t out_batch_stride;
 
-    // Common data pointers.
     void *__restrict__ a_ptr;
     void *__restrict__ b_ptr;
     void *__restrict__ out_ptr;
     void *__restrict__ x_ptr;
 };
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
 
 struct SSMParamsBase {
     using index_t = uint32_t;
@@ -49,7 +44,6 @@ struct SSMParamsBase {
     index_t out_batch_stride;
     index_t out_d_stride;
 
-    // Common data pointers.
     void *__restrict__ A_ptr;
     void *__restrict__ B_ptr;
     void *__restrict__ C_ptr;
@@ -82,7 +76,6 @@ struct SSMParamsBwd: public SSMParamsBase {
     index_t dD_batch_stride;
     index_t ddelta_bias_batch_stride;
 
-    // Common data pointers.
     void *__restrict__ dout_ptr;
     void *__restrict__ dA_ptr;
     void *__restrict__ dB_ptr;

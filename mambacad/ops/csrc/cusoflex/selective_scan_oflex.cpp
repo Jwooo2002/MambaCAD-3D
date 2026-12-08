@@ -49,7 +49,6 @@ void set_ssm_params_fwd(SSMParamsBase &params,
                         void* x_ptr,
                         bool delta_softplus) {
 
-    // Reset the parameters
     memset(&params, 0, sizeof(params));
 
     params.batch = u.size(0);
@@ -63,7 +62,6 @@ void set_ssm_params_fwd(SSMParamsBase &params,
 
     params.delta_softplus = delta_softplus;
 
-    // Set the pointers and strides.
     params.u_ptr = u.data_ptr();
     params.delta_ptr = delta.data_ptr();
     params.A_ptr = A.data_ptr();
@@ -74,7 +72,7 @@ void set_ssm_params_fwd(SSMParamsBase &params,
     params.out_ptr = out.data_ptr();
     params.x_ptr = x_ptr;
 
-    // All stride are in elements, not bytes.
+    // Tensor strides are measured in elements.
     params.A_d_stride = A.stride(0);
     params.A_dstate_stride = A.stride(1);
     params.B_batch_stride = B.stride(0);
@@ -116,7 +114,6 @@ void set_ssm_params_bwd(SSMParamsBwd &params,
                        u, delta, A, B, C, dout,
                        D_ptr, delta_bias_ptr, x_ptr, delta_softplus);
 
-    // Set the pointers and strides.
     params.dout_ptr = dout.data_ptr();
     params.du_ptr = du.data_ptr();
     params.dA_ptr = dA.data_ptr();
@@ -125,7 +122,6 @@ void set_ssm_params_bwd(SSMParamsBwd &params,
     params.dD_ptr = dD_ptr;
     params.ddelta_ptr = ddelta.data_ptr();
     params.ddelta_bias_ptr = ddelta_bias_ptr;
-    // All stride are in elements, not bytes.
     params.dout_batch_stride = dout.stride(0);
     params.dout_d_stride = dout.stride(1);
     params.dA_batch_stride = dA.stride(0);
@@ -221,8 +217,6 @@ selective_scan_fwd(const at::Tensor &u, const at::Tensor &delta,
                        x.data_ptr(),
                        delta_softplus);
 
-    // Otherwise the kernel will be launched from cuda:0 device
-    // Cast to char to avoid compiler warning about narrowing
     at::cuda::CUDAGuard device_guard{(char)u.get_device()};
     auto stream = at::cuda::getCurrentCUDAStream().stream();
     DISPATCH_ITYPE_FLOAT_AND_HALF_AND_BF16(u.scalar_type(), "selective_scan_fwd", [&] {
@@ -308,7 +302,7 @@ selective_scan_bwd(const at::Tensor &u, const at::Tensor &delta,
     }
 
     at::Tensor out;
-    const int n_chunks = (seqlen + 2048 - 1) / 2048; // 1024
+    const int n_chunks = (seqlen + 2048 - 1) / 2048;
     if (n_chunks > 1) { TORCH_CHECK(x_.has_value()); }
     if (x_.has_value()) {
         auto x = x_.value();
@@ -340,8 +334,6 @@ selective_scan_bwd(const at::Tensor &u, const at::Tensor &delta,
                        delta_bias_.has_value() ? ddelta_bias.data_ptr() : nullptr,
                        delta_softplus);
 
-    // Otherwise the kernel will be launched from cuda:0 device
-    // Cast to char to avoid compiler warning about narrowing
     at::cuda::CUDAGuard device_guard{(char)u.get_device()};
     auto stream = at::cuda::getCurrentCUDAStream().stream();
     selective_scan_bwd_cuda<1, float, float, float>(params, stream);

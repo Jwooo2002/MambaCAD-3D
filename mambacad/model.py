@@ -24,7 +24,6 @@ class SS3D(nn.Module):
         self.dt_rank = (math.ceil(self.d_model / 16) if dt_rank == "auto" else dt_rank)
         self.k_group = 2
 
-        # Projections
         self.in_proj = nn.Linear(d_model, self.d_inner * 2, bias=False)
         self.conv3d = nn.Conv3d(
             self.d_inner, self.d_inner, kernel_size=d_conv,
@@ -42,12 +41,10 @@ class SS3D(nn.Module):
             kernel_size=1, groups=self.k_group,
         )
 
-        # State-space parameters
         A = torch.arange(1, d_state + 1, dtype=torch.float32).view(1, -1).repeat(self.d_inner * self.k_group, 1)
         self.A_log = nn.Parameter(torch.log(A))
         self.D = nn.Parameter(torch.ones(self.d_inner * self.k_group))
 
-        # Output projections
         self.out_norm = nn.LayerNorm(self.d_inner)
         self.out_proj = nn.Linear(self.d_inner, self.d_model, bias=False)
 
@@ -61,8 +58,7 @@ class SS3D(nn.Module):
 
         scanned_x = corospiral(x_conv).reshape(B, self.k_group * self.d_inner, L)
 
-        # Grouped Conv1d stores [dt, B, C] within each scan direction.
-        # Split inside that group; a global channel split mixes directions.
+        # Each scan direction has its own [dt, B, C] channels.
         x_ssm_params = self.x_proj(scanned_x).reshape(
             B, self.k_group, self.dt_rank + 2 * self.d_state, L)
         dt, B_ssm, C_ssm = torch.split(
@@ -120,8 +116,7 @@ class MemModule(nn.Module):
         att_weight = F.softmax(att_weight, dim=2)
 
         if self.shrink_thres > 0:
-            # MemAE hard shrinkage. Clamping softmax to [0,1] is an identity
-            # and does not implement the configured sparsity threshold.
+            # MemAE hard shrinkage.
             difference = att_weight - self.shrink_thres
             att_weight = F.relu(difference) * att_weight / (difference.abs() + 1e-12)
             att_weight = F.normalize(att_weight, p=1, dim=2)

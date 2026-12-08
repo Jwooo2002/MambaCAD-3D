@@ -105,10 +105,7 @@ def resample_path(points, spacing_mm=0.5):
 def parallel_transport_frames(points):
     """Return tangent, u, v [N,3] orthonormal frames in physical coordinates.
 
-    Minimal-rotation transport avoids arbitrary axis switching and preserves the
-    true tangent instead of clamping it. Exact tangent reversal is ambiguous and
-    raises for source review. End tangents are one-sided; interior tangents bisect
-    adjacent unit segment directions.
+    End tangents are one-sided. Interior tangents bisect adjacent unit segments.
     """
     p = _points(points)
     if len(p) < 2:
