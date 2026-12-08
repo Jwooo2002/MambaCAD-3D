@@ -9,9 +9,9 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 import SimpleITK as sitk
 
+from .config import patch_path
 from .preprocessing.centerlines import read_centerlines
 from .preprocessing.sampling import cubic_patches, physical_to_indices
-from .protocol import patch_path
 
 
 def lumen_fraction(points, image, mask):

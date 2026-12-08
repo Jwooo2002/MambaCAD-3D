@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from .protocol import PATCH_SHAPE
+from .config import PATCH_SHAPE
 
 
 def load_patches(path):

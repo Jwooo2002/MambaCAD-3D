@@ -3,7 +3,7 @@
 import numpy as np
 from scipy.ndimage import map_coordinates, spline_filter
 
-from ..protocol import PATCH_SHAPE
+from ..config import PATCH_SHAPE
 from .centerlines import parallel_transport_frames, resample_path
 
 

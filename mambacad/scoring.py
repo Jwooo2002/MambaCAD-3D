@@ -3,7 +3,7 @@
 import numpy as np
 import torch
 
-from .protocol import TRAINING
+from .config import TRAINING
 
 
 def radial_maps(device):

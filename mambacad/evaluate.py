@@ -9,9 +9,9 @@ from tempfile import TemporaryDirectory
 import torch
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+from .config import partition, patch_path
 from .data import load_patches
 from .model import MambaCAD
-from .protocol import partition, patch_path
 from .scoring import radial_maps, score_case, top5_mean
 
 

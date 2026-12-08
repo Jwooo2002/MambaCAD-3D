@@ -9,9 +9,9 @@ from tempfile import NamedTemporaryFile
 
 import torch
 
+from .config import SEEDS, TRAINING, partition, patch_path
 from .data import load_patches
 from .model import initialized_model
-from .protocol import SEEDS, TRAINING, partition, patch_path
 
 
 def atomic_save(payload, target):
